@@ -1,15 +1,21 @@
-# GhostLock — temporary root with the bootloader locked
+# Temporary root with the bootloader locked
 
-GhostLock is a userspace kernel exploit that grants uid 0 on a **stock, locked, verified-boot-green** device. Nothing is flashed, no partition is written, and the bootloader is never touched — so none of the costs on the rest of this wiki apply. The trade is that the root is **temporary**: it lives in the running kernel and is gone the moment the phone performs a real reboot.
+GhostLock/DirtyFrag are userspace kernel exploits that grants uid 0 on a **stock, locked, verified-boot-green** device. Nothing is flashed, no partition is written, and the bootloader is never touched — so none of the costs on the rest of this wiki apply. The trade is that the root is **temporary**: it lives in the running kernel and is gone the moment the phone performs a real reboot.
 
 For the RM10 Pro this is currently the only root path that does not require [EDL](/rm10pro/edl-9008) and a Windows host.
+
+# Ghostlock:
 
 - **Repository:** [`YuKongA/ghostlock-app`](https://github.com/YuKongA/ghostlock-app) (Apache-2.0)
 - **Vulnerability:** CVE-2026-43499
 - **Credits:** YuKongA, building on [NebuSec/CyberMeowfia](https://github.com/NebuSec/CyberMeowfia), [JoinChang/ghostlock-oneplus](https://github.com/JoinChang/ghostlock-oneplus) and [x-spy/CVE-2026-43499-popsicle](https://github.com/x-spy/CVE-2026-43499-popsicle)
 - Brought to both XDA threads by **HammadYasin** [#708 p36 / RM11 #3,114 p156], from his write-up on [r/RedMagic](https://www.reddit.com/r/RedMagic/comments/1vsifg1)
 
-## Support is per-kernel, not per-device {#kernel-matching}
+# DFroot:
+
+- **Repository:** [`diabl0w/DFRoot`](https://github.com/diabl0w/DFRoot)
+- **Vulnerability:** CVE-2026-43284
+## Support should work for any device as long as the kernel isnt patched.
 
 This is the part the forum posts get wrong. GhostLock does not detect your *phone* — it matches your **exact `uname -r` string** against a table of pre-extracted kernel offsets, and refuses anything it doesn't recognise. Two devices with the same marketing name on different firmware are different targets.
 
@@ -34,20 +40,20 @@ adb shell uname -r
 :::warning Root context alone doesn't tell you which path you're on
 Both GhostLock and a flashed KernelSU `init_boot` give you `uid=0(root) … context=u:r:ksu:s0`, so the shell proves nothing. Nor do the boot-state properties — [they are routinely spoofed](/rm10pro/partitions-avb#boot-state-props-lie) by root-hiding modules, and a phone with an unlocked bootloader and a flashed root will happily report `flash.locked=1` and `verifiedbootstate=green`.
 
-Two checks that do work. Look at the partition: `strings init_boot_<active slot>.img | grep -i kernelsu` returns `Hello, KernelSU!`, `kernelsu.ko` and `/data/adb/ksud` on a *flashed* root, and nothing on a stock image being exploited at runtime. And look at the behaviour: if root survives a normal reboot, it was never GhostLock.
+Three checks that do work. Look at the partition: `strings init_boot_<active slot>.img | grep -i kernelsu` returns `Hello, KernelSU!`, `kernelsu.ko` and `/data/adb/ksud` on a *flashed* root, and nothing on a stock image being exploited at runtime. And look at the behaviour: if root survives a normal reboot, it was never GhostLock. Also KernelSU reports "Working [Jailbreak mode]" if it was late-loaded via Ghostlock/DFroot
 :::
 
 The XDA crosspost advertises "REDMAGIC 10(S) PRO". The upstream table names the **10 Pro** only; the 10S Pro ships a different kernel build and is not listed. If you have a 10S, treat it as an unsupported kernel and go through the offset extraction below.
 
 ## Procedure
 
-1. Install the **GhostLock** APK and a root manager — [KernelSU](https://github.com/tiann/KernelSU/releases) (`me.weishu.kernelsu`) or [ReSukiSU](https://github.com/ReSukiSU/ReSukiSU/releases) (`com.resukisu.resukisu`). The manager supplies `ksud`, which is what actually loads modules; without one you still get uid 0 but no module support.
-2. Open GhostLock and tap **Run**.
+1. Install the **GhostLock** (or **DFroot**) APK and a root manager — [KernelSU](https://github.com/tiann/KernelSU/releases) (`me.weishu.kernelsu`) or [ReSukiSU](https://github.com/ReSukiSU/ReSukiSU/releases) (`com.resukisu.resukisu`). The manager supplies `ksud`, which is what actually loads modules; without one you still get uid 0 but no module support.
+2. Open GhostLock (or DFroot (don't forget to select your root manager)) and tap **Run**.
 3. On success the root manager opens and reports root.
 
-If the phone **reboots** instead, the race lost — that is the normal failure mode, not damage. Boot back up and run it again; several attempts are expected.
+In the case of Ghostlock, if the phone **reboots** instead, the race lost — that is the normal failure mode, not damage. Boot back up and run it again; several attempts are expected.
 
-Under the hood the exploit races two cores: the main thread hammers `pselect` while a consumer thread perturbs the waiting task's priority. It pins to the big cores by default, overridable with the `GHOSTLOCK_CORE` / `GHOSTLOCK_CONSUMER_CORE` environment variables.
+Under the hood Ghostlock races two cores: the main thread hammers `pselect` while a consumer thread perturbs the waiting task's priority. It pins to the big cores by default, overridable with the `GHOSTLOCK_CORE` / `GHOSTLOCK_CONSUMER_CORE` environment variables.
 
 ## Living with temporary root
 
@@ -57,7 +63,7 @@ Under the hood the exploit races two cores: the main thread hammers `pselect` wh
 
 ## The rules that keep this safe {#do-not-flash}
 
-:::danger Never write a partition while running GhostLock
+:::danger Never write a partition while running an exploit with late-load
 The bootloader is still locked and verified boot is still enforcing. Any modification to a signed partition means the next boot fails signature verification, and with a locked bootloader you have no fastboot to recover with — you are straight into [EDL](/rm10pro/edl-9008), which needs a Windows host and a full backup you may not have.
 :::
 
